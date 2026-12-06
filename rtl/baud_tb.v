@@ -1,17 +1,18 @@
 `timescale 1ns/1ps
 
-module baud_tb ;
-    
+module baud_tb;
+
     parameter CLK_FREQ = 50000000;
     parameter BAUD_RATE = 9600;
     parameter OVERSAMPLE = 16;
 
-    reg clk,reset;
-    wire tx_tick,rx_tick;
+    reg clk, reset;
+    wire tx_tick, rx_tick;
 
     baud_generator #(
         .CLK_FREQ(CLK_FREQ),
-        .BAUD_RATE(BAUD_RATE)
+        .BAUD_RATE(BAUD_RATE),
+        .OVERSAMPLE(OVERSAMPLE)
     ) baud_gen (
         .clk(clk),
         .reset(reset),
@@ -21,87 +22,126 @@ module baud_tb ;
 
     localparam integer tx_divisor = CLK_FREQ/BAUD_RATE;
     localparam integer rx_divisor = CLK_FREQ/(BAUD_RATE*OVERSAMPLE);
-    localparam TX_WIDTH = (tx_divisor > 1) ? $clog2(tx_divisor) : 1;
-    localparam RX_WIDTH = (rx_divisor > 1) ? $clog2(rx_divisor) : 1;
 
-    localparam CLK_PERIOD = 1.0e9/CLK_FREQ;
+    localparam real CLK_PERIOD = 1.0e9/CLK_FREQ;
 
-    initial clk=0;
+    initial clk = 0;
     always #(CLK_PERIOD/2) clk = ~clk;
 
-    reg [TX_WIDTH-1:0] counttx = 0;
-    reg [RX_WIDTH-1:0] countrx = 0;
+    integer counttx = 0;
+    integer countrx = 0;
 
-    reg [5:0] passcount , failcount;
+    integer passcount = 0;
+    integer failcount = 0;
 
     initial begin
         $dumpfile("baud_gen.vcd");
-        $dumpvars(0,baud_tb);
+        $dumpvars(0, baud_tb);
 
-        //checking reset behaviour
+        // Checking reset behaviour
         reset = 1;
         @(posedge clk);
         #1;
+
         if (baud_gen.tx_count === 0 &&
             baud_gen.rx_count === 0 &&
             tx_tick === 0 &&
             rx_tick === 0) begin
-                passcount = passcount +1;
+
+            passcount = passcount + 1;
             $display("Reset test PASS");
-            end
+        end
         else begin
-        $display("Reset test FAIL");
-        failcount = failcount +1;
+            failcount = failcount + 1;
+            $display("Reset test FAIL");
         end
 
+        @(negedge clk);
+        reset = 0;
 
-        #10000000 $finish;
+        // Run simulation for 10 ms
+        #10000000;
+
+        // Verification summary
+        $display("--------------------------------");
+        $display("Verification Summary");
+        $display("Passed: %0d", passcount);
+        $display("Failed: %0d", failcount);
+
+        if (failcount == 0)
+            $display("OVERALL RESULT: PASS");
+        else
+            $display("OVERALL RESULT: FAIL");
+
+        $display("--------------------------------");
+
+        $finish;
     end
 
-    initial begin
-        @(posedge clk ) begin
-            #1;
-            if (reset) begin
+    // TX tick verification
+    always @(posedge clk) begin
+        #1;
+
+        if (reset) begin
+            counttx = 0;
+        end
+        else begin
+            counttx = counttx + 1;
+
+            if (tx_tick === 1'b1) begin
+                if (counttx == tx_divisor) begin
+                    $display("TX test PASS");
+                    passcount = passcount + 1;
+                end
+                else begin
+                    failcount = failcount + 1;
+                    $display("TX test FAIL: Expected %0d, Got %0d",
+                             tx_divisor, counttx);
+                end
+
                 counttx = 0;
             end
-            else counttx = counttx + 1;
-            if(tx_tick) begin 
-                if(counttx == tx_divisor ) begin 
-                    $display("TX test pass");
-                    passcount = passcount +1;
-                end
-                else if(counttx >= tx_divisor) begin 
-                    failcount = failcount +1;
-                    $display("tx_tick missing");
-                end
-                else begin 
-                    failcount = failcount +1;
-                    $display("TX test missing");
-                end
+            else if (tx_tick !== 1'b0) begin
+                failcount = failcount + 1;
+                $display("TX test FAIL: Unknown tick value");
+            end
+            else if (counttx == tx_divisor) begin
+                failcount = failcount + 1;
+                $display("TX test FAIL: Missing tick");
             end
         end
     end
 
-    initial begin
-        @(posedge clk ) begin
-            #1;
-            if (reset) begin
+    // RX tick verification
+    always @(posedge clk) begin
+        #1;
+
+        if (reset) begin
+            countrx = 0;
+        end
+        else begin
+            countrx = countrx + 1;
+
+            if (rx_tick === 1'b1) begin
+                if (countrx == rx_divisor) begin
+                    $display("RX test PASS");
+                    passcount = passcount + 1;
+                end
+                else begin
+                    failcount = failcount + 1;
+                    $display("RX test FAIL: Expected %0d, Got %0d",
+                             rx_divisor, countrx);
+                end
+
                 countrx = 0;
             end
-            else countrx = countrx + 1;
-            if(rx_tick) begin 
-                if(countrx == rx_divisor ) begin 
-                    $display("RX test pass");
-                    passcount = passcount +1;
-                end
-                else if(countrx >= tx_divisor) begin 
-                    failcount = failcount +1;
-                    $display("rx_tick missing");
-                end
-                else begin 
-                    failcount = failcount +1;
-                    $display("RX test missing");
-                end
+            else if (rx_tick !== 1'b0) begin
+                failcount = failcount + 1;
+                $display("RX test FAIL: Unknown tick value");
+            end
+            else if (countrx == rx_divisor) begin
+                failcount = failcount + 1;
+                $display("RX test FAIL: Missing tick");
             end
         end
     end
