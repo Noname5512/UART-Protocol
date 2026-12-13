@@ -1,2 +1,4 @@
 *.vcd
+
 baudsim
+txsim
