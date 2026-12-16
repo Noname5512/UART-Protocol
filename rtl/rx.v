@@ -1,51 +1,117 @@
 module receiver (
-    clk,tx,rx_tick,data_out,reset
+    clk,tx,rx_tick,data_out,reset,rx_done
 );
     input tx,rx_tick,clk,reset;
-    output reg [7:0] data_out ;
+    output reg [7:0] data_out;
+    output reg rx_done;
+    reg [7:0] shiftreg;
     reg [3:0] samplingcount;
     reg [2:0] bitcount;
     reg [1:0] state,nextstate;
 
     localparam IDLE = 2'b00, START = 2'b01, DATA = 2'b10, STOP = 2'b11;
 
-    always @(posedge clk) begin
-        state <= nextstate;
-    end
-
-    always @(posedge clk ) begin
-
+    always @(posedge clk or posedge reset) begin
         if (reset) begin 
             state <= IDLE;
-            data_out <= 8'd0;
-            bitcount <= 3'd0;
-            samplingcount <= 4'd0;
         end
+        else begin
+            state <= nextstate;
+        end
+    end
+
+    always @(*) begin
+        nextstate = state;
         
         case (state)
-            IDLE : begin 
-                if (samplingcount == 4'd8) begin
-                if (tx == 1'b0) begin 
+            IDLE : begin
+                if (tx == 1'b0) begin
                     nextstate = START;
                 end
+            end 
+
+            START : begin
+                if (rx_tick && samplingcount == 4'd7) begin 
+                    if(tx == 1'b0) begin 
+                        nextstate = DATA;
+                    end
+                    else nextstate = IDLE; 
                 end
-                samplingcount = samplingcount + 4'd1;
             end
-            START : begin 
-                samplingcount = 4'd0;
-                nextstate = DATA;
-            end
+
             DATA : begin 
-                if (bitcount == 3'b111) begin
+                if (rx_tick && samplingcount == 4'd15 && bitcount == 3'd7) begin
                     nextstate = STOP;
-                    bitcount = 3'd0;
                 end
-                else begin 
-                    bitcount = bitcount + 3'd1;
-                end  
+            end
+
+            STOP : begin 
+                if (rx_tick && samplingcount == 4'd15) begin 
+                    nextstate = IDLE;
+                end
             end
             default: nextstate = IDLE; 
-        endcase
+        endcase 
+    end
+
+    always @(posedge clk or posedge reset) begin
+        if (reset) begin
+            bitcount <= 3'd0;
+            samplingcount <= 4'd0;
+            shiftreg <= 8'd0;
+            data_out <= 8'd0;
+            rx_done <= 1'b0;
+        end
+        else begin 
+            
+            case (state)
+               IDLE : begin 
+                    bitcount <= 3'd0;
+                    samplingcount <= 4'd0;
+               end
+
+               START : begin 
+                    if(rx_tick) begin 
+                        if(samplingcount == 4'd7) begin 
+                            samplingcount <= 4'd0;
+                            bitcount <= 3'd0;
+                        end
+                        else begin
+                            samplingcount <= samplingcount + 4'd1;
+                        end
+                    end
+               end
+
+               DATA : begin 
+                    if(rx_tick) begin 
+                        if (samplingcount == 4'd15) begin 
+                            samplingcount <= 4'd0;
+                            shiftreg <= {tx,shiftreg[7:1]};
+                            if (bitcount == 3'd7) begin
+                                bitcount <= 3'd0;
+                            end
+                            else bitcount <= bitcount + 3'd1;
+                        end
+                        else begin 
+                            samplingcount <= samplingcount + 4'd1;
+                        end
+                    end
+               end
+
+               STOP : begin 
+                    if (rx_tick) begin
+                        if (samplingcount == 4'd15) begin
+                            samplingcount <= 4'd0;
+                            if(tx == 1'b1) begin 
+                                data_out <= shiftreg;
+                                rx_done <= 1'b1;
+                            end
+                        end
+                        else samplingcount <= samplingcount + 4'd1;
+                    end
+               end
+            endcase
+        end
     end
 
 endmodule
