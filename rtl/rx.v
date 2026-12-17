@@ -1,7 +1,7 @@
 module receiver (
-    clk,tx,rx_tick,data_out,reset,rx_done
+    clk,rx,rx_tick,data_out,reset,rx_done
 );
-    input tx,rx_tick,clk,reset;
+    input rx,rx_tick,clk,reset;
     output reg [7:0] data_out;
     output reg rx_done;
     reg [7:0] shiftreg;
@@ -25,14 +25,14 @@ module receiver (
         
         case (state)
             IDLE : begin
-                if (tx == 1'b0) begin
+                if (rx == 1'b0) begin
                     nextstate = START;
                 end
             end 
 
             START : begin
                 if (rx_tick && samplingcount == 4'd7) begin 
-                    if(tx == 1'b0) begin 
+                    if(rx == 1'b0) begin 
                         nextstate = DATA;
                     end
                     else nextstate = IDLE; 
@@ -86,7 +86,7 @@ module receiver (
                     if(rx_tick) begin 
                         if (samplingcount == 4'd15) begin 
                             samplingcount <= 4'd0;
-                            shiftreg <= {tx,shiftreg[7:1]};
+                            shiftreg <= {rx,shiftreg[7:1]};
                             if (bitcount == 3'd7) begin
                                 bitcount <= 3'd0;
                             end
@@ -102,7 +102,7 @@ module receiver (
                     if (rx_tick) begin
                         if (samplingcount == 4'd15) begin
                             samplingcount <= 4'd0;
-                            if(tx == 1'b1) begin 
+                            if(rx == 1'b1) begin 
                                 data_out <= shiftreg;
                                 rx_done <= 1'b1;
                             end

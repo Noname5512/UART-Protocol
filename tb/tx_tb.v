@@ -31,32 +31,91 @@ module tx_tb;
         end
     end
 
+    task test_transmission;
+        input [7:0] test_data;
+        begin 
+            data = test_data;
+
+            if(tx === 1'b1) begin 
+                $display("idle state shows correct ouput");
+                passcount = passcount + 1;
+            end
+            else begin 
+                failcount = failcount + 1;
+                $display("idle condition is wrong");
+            end
+
+            @(negedge clk);
+            tx_start = 1;
+            @(negedge clk);
+            tx_start = 0; 
+
+            @(posedge tx_tick);
+            @(posedge clk);
+            #1;
+
+            if (tx === 1'b0) begin
+
+                passcount = passcount + 1;
+                $display("Correct start bit");
+            end
+            else begin
+                failcount = failcount + 1;
+                $display("Incorrect start bit");
+            end
+
+            for (integer i = 0 ;i < 8 ; i = i +1 ) begin
+                @(posedge tx_tick);
+                @(posedge clk);
+                #1;
+                if (tx === test_data[i]) begin
+                    passcount = passcount +1;
+                    $display("correct bit transmitted");
+                end
+                else begin
+                    failcount = failcount + 1;
+                    $display("incorrect bit transmitted");
+                end
+            end
+            @(posedge tx_tick);
+            @(posedge clk);
+            #1;
+
+            if (tx === 1'b1) begin
+
+                passcount = passcount + 1;
+                $display("Correct stop bit");
+            end
+            else begin
+                failcount = failcount + 1;
+                $display("Incorrect stop bit");
+            end
+
+            @(posedge tx_tick);
+            @(posedge clk);
+            #1;
+        end
+    endtask
+
+
     initial begin
         $dumpfile("tx.vcd");
         $dumpvars(0,tx_tb);
 
         reset = 1;
         tx_start = 0;
-        data = 8'b01001001;
+        data = 0;
 
         repeat(2) @(negedge clk);
-        reset = 0;
+            reset = 0;
 
-        if(tx === 1'b1) begin 
-            $display("idle state shows correct ouput");
-            passcount = passcount + 1;
-        end
-        else begin 
-            failcount = failcount + 1;
-            $display("idle condition is wrong");
-        end
-
-        @(negedge clk);
-        tx_start = 1;
-        @(negedge clk);
-        tx_start = 0; 
-
-        #10000000;
+        test_transmission(8'h49);
+        test_transmission(8'h00);
+        test_transmission(8'hFF);
+        test_transmission(8'hAA);
+        test_transmission(8'h55);
+        test_transmission(8'h80);
+        test_transmission(8'h01);
 
         // Verification summary
         $display("--------------------------------");
@@ -74,49 +133,4 @@ module tx_tb;
         $finish;
     end
 
-
-
-    initial begin
-
-        @(posedge tx_tick);
-        @(posedge clk);
-        #1;
-
-        if (tx === 1'b0) begin
-
-            passcount = passcount + 1;
-            $display("Correct start bit");
-        end
-        else begin
-            failcount = failcount + 1;
-            $display("Incorrect start bit");
-        end
-
-        for (integer i = 0 ;i < 8 ; i = i +1 ) begin
-            @(posedge tx_tick);
-            @(posedge clk);
-            #1;
-            if (tx === data[i]) begin
-                passcount = passcount +1;
-                $display("correct bit transmitted");
-            end
-            else begin
-                failcount = failcount + 1;
-                $display("incorrect bit transmitted");
-            end
-        end
-            @(posedge tx_tick);
-        @(posedge clk);
-        #1;
-
-        if (tx === 1'b1) begin
-
-            passcount = passcount + 1;
-            $display("Correct stop bit");
-        end
-        else begin
-            failcount = failcount + 1;
-            $display("Incorrect stop bit");
-        end
-    end
 endmodule
