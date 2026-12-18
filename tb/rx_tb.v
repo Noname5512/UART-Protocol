@@ -9,8 +9,12 @@ module rx_tb;
 
     integer passcount = 0;
     integer failcount = 0;
+
+    localparam OVERSAMPLE = 16;
     
-    receiver DUT (
+    receiver #(
+        .OVERSAMPLE(OVERSAMPLE)
+    ) DUT (
         .clk(clk),
         .rx(rx),
         .rx_tick(rx_tick),
@@ -38,31 +42,41 @@ module rx_tb;
             @(negedge rx_tick);
 
             rx = 1'b0;
-            repeat(16) @(negedge rx_tick);
+            repeat(OVERSAMPLE) @(negedge rx_tick);
 
             for (integer i = 0; i <= 7 ; i = i + 1 ) begin
                 rx = test_data[i];
-                repeat(16) @(negedge rx_tick);
+                repeat(OVERSAMPLE) @(negedge rx_tick);
             end
 
             rx = 1'b1;
-            repeat(16) @(negedge rx_tick);
 
-            if(rx_done) begin 
-                #1;
-                if (data_out === test_data) begin
-                    passcount = passcount + 1;
-                    $display("PASS: sent : %h , received : %h",test_data,data_out);
+            /*
+            here i decided implement a fork join block because my stop bit is being validated at midpoint and rx_done pusle is asserted for
+            only one sys clock cycle , with my previous if(rx_done) block it is checking after stop bit duration by which rx_done is 
+            missed and never checked
+            new concept , how fork join works
+            simultaniously maintain stop bit for one clk cycle and monitor rx_done during stop bit transmition
+            */
+            fork
+
+                begin 
+                    repeat(OVERSAMPLE) @(negedge rx_tick);
                 end
-                else begin 
-                    failcount = failcount + 1;
-                    $display("FAIL: sent : %h , received : %h",test_data,data_out);
+
+                begin 
+                    @(posedge rx_done) 
+                        #1;
+                        if (data_out === test_data) begin
+                            passcount = passcount + 1;
+                            $display("PASS: sent : %h , received : %h",test_data,data_out);
+                        end
+                        else begin 
+                            failcount = failcount + 1;
+                            $display("FAIL: sent : %h , received : %h",test_data,data_out);
+                        end
                 end
-            end
-            else begin 
-                failcount = failcount + 1;
-                $display("FAIL: rx_done not asserted");
-            end
+            join
         end
     endtask
 
