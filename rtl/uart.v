@@ -1,4 +1,8 @@
-module uart (
+module uart #(
+    parameter integer CLK_FREQ = 50000000,
+    parameter integer BAUD_RATE = 9600,
+    parameter integer OVERSAMPLE = 16
+) (
     clk,reset,data_in,tx_start,data_out,rx_done
 );
     input clk,reset,tx_start;
@@ -7,10 +11,6 @@ module uart (
     output wire [7:0] data_out;
 
     wire tx_tick,rx_tick,tx;
-
-    parameter CLK_FREQ = 50000000;
-    parameter BAUD_RATE = 9600;
-    parameter OVERSAMPLE = 16;
 
     baud_generator #(
         .CLK_FREQ(CLK_FREQ),
